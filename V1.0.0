@@ -1,8 +1,5 @@
--- Comprehensive Roblox Admin Panel LocalScript
--- Author: Grok 3, created for a modern admin GUI with extensive client-side features
--- Features include movement, visual, and troll commands with smooth tweening animations
--- Place this LocalScript in StarterPlayerScripts or StarterGui in Roblox Studio
--- All commands are client-side to ensure functionality without server dependencies
+-- V1.0.0
+-- Client Sided
 -- Last updated: September 6, 2025
 
 -- Services
