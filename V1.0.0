@@ -1,0 +1,912 @@
+-- Comprehensive Roblox Admin Panel LocalScript
+-- Author: Grok 3, created for a modern admin GUI with extensive client-side features
+-- Features include movement, visual, and troll commands with smooth tweening animations
+-- Place this LocalScript in StarterPlayerScripts or StarterGui in Roblox Studio
+-- All commands are client-side to ensure functionality without server dependencies
+-- Last updated: September 6, 2025
+
+-- Services
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+
+-- Player and character references
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local rootPart = character:WaitForChild("HumanoidRootPart")
+local camera = Workspace.CurrentCamera
+
+-- State variables for various features
+local flying = false
+local flySpeed = 50
+local bodyVelocity = nil
+local bodyGyro = nil
+local keys = {W = false, A = false, S = false, D = false, Space = false, Shift = false}
+local noclipping = false
+local invisible = false
+local originalTransparencies = {}
+local godMode = false
+local superJump = false
+local infiniteJump = false
+local wallClimb = false
+local ragdoll = false
+local sprinting = false
+local espEnabled = false
+local freecam = false
+local autoJump = false
+local antiGravity = false
+local speedBoost = false
+local speedBoostCooldown = false
+local originalGravity = Workspace.Gravity
+local espConnections = {}
+local originalFOV = camera.FieldOfView
+local originalSlopeAngle = humanoid.MaxSlopeAngle
+
+-- UI state
+local isOpen = false
+local openPos = UDim2.new(0, 70, 0, 10)
+local closedPos = UDim2.new(0, -300, 0, 10)
+local tweenInfo = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+-- Create the ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "AdminPanelGui"
+screenGui.Parent = player:WaitForChild("PlayerGui")
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+-- Create the toggle Button (top-left corner)
+local toggleButton = Instance.new("TextButton")
+toggleButton.Name = "ToggleButton"
+toggleButton.Size = UDim2.new(0, 50, 0, 50)
+toggleButton.Position = UDim2.new(0, 10, 0, 10)
+toggleButton.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+toggleButton.Text = "☰"
+toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleButton.Font = Enum.Font.SourceSansBold
+toggleButton.TextSize = 24
+toggleButton.ZIndex = 10
+toggleButton.Parent = screenGui
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(0, 8)
+toggleCorner.Parent = toggleButton
+
+-- Create the main Frame (initially offscreen)
+local frame = Instance.new("Frame")
+frame.Name = "AdminFrame"
+frame.Size = UDim2.new(0, 300, 0, 500) -- Increased height for more commands
+frame.Position = UDim2.new(0, -300, 0, 10)
+frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+frame.Visible = true
+frame.ZIndex = 5
+frame.Parent = screenGui
+
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0, 12)
+frameCorner.Parent = frame
+
+-- Add scrolling frame for commands
+local scrollingFrame = Instance.new("ScrollingFrame")
+scrollingFrame.Name = "CommandList"
+scrollingFrame.Size = UDim2.new(1, -20, 1, -60)
+scrollingFrame.Position = UDim2.new(0, 10, 0, 50)
+scrollingFrame.BackgroundTransparency = 1
+scrollingFrame.ScrollBarThickness = 4
+scrollingFrame.ScrollBarImageColor3 = Color3.fromRGB(100, 100, 100)
+scrollingFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+scrollingFrame.ZIndex = 6
+scrollingFrame.Parent = frame
+
+-- Add UIListLayout for vertical arrangement
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding = UDim.new(0, 10)
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+listLayout.Parent = scrollingFrame
+
+-- Title label
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Name = "Title"
+titleLabel.Text = "Admin Panel"
+titleLabel.Size = UDim2.new(1, 0, 0, 40)
+titleLabel.BackgroundTransparency = 1
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.Font = Enum.Font.SourceSansBold
+titleLabel.TextSize = 24
+titleLabel.ZIndex = 7
+titleLabel.Parent = frame
+
+-- Function to create a command section
+local function createCommandSection(name, layoutOrder, createInputs)
+	local container = Instance.new("Frame")
+	container.Name = name .. "Container"
+	container.Size = UDim2.new(1, 0, 0, 100)
+	container.BackgroundTransparency = 1
+	container.LayoutOrder = layoutOrder
+	container.ZIndex = 6
+	container.Parent = scrollingFrame
+
+	local sectionLabel = Instance.new("TextLabel")
+	sectionLabel.Name = name .. "Label"
+	sectionLabel.Text = name
+	sectionLabel.Size = UDim2.new(1, 0, 0, 30)
+	sectionLabel.BackgroundTransparency = 1
+	sectionLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+	sectionLabel.Font = Enum.Font.SourceSans
+	sectionLabel.TextSize = 18
+	sectionLabel.ZIndex = 7
+	sectionLabel.Parent = container
+
+	local inputs = createInputs(container)
+	return container, inputs
+end
+
+-- Helper function for TextBox and Button sections
+local function createTextBoxSection(container, defaultText, buttonText, buttonColor)
+	local textBox = Instance.new("TextBox")
+	textBox.Name = container.Name .. "TextBox"
+	textBox.Size = UDim2.new(0.7, 0, 0, 30)
+	textBox.Position = UDim2.new(0, 0, 0, 40)
+	textBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+	textBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+	textBox.Text = defaultText
+	textBox.Font = Enum.Font.SourceSans
+	textBox.TextSize = 16
+	textBox.ZIndex = 7
+	textBox.Parent = container
+
+	local textBoxCorner = Instance.new("UICorner")
+	textBoxCorner.CornerRadius = UDim.new(0, 4)
+	textBoxCorner.Parent = textBox
+
+	local applyButton = Instance.new("TextButton")
+	applyButton.Name = "Apply" .. container.Name .. "Button"
+	applyButton.Text = buttonText
+	applyButton.Size = UDim2.new(0.25, 0, 0, 30)
+	applyButton.Position = UDim2.new(0.75, 5, 0, 40)
+	applyButton.BackgroundColor3 = buttonColor
+	applyButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+	applyButton.Font = Enum.Font.SourceSansBold
+	applyButton.TextSize = 16
+	applyButton.ZIndex = 7
+	applyButton.Parent = container
+
+	local buttonCorner = Instance.new("UICorner")
+	buttonCorner.CornerRadius = UDim.new(0, 4)
+	buttonCorner.Parent = applyButton
+
+	return {textBox = textBox, applyButton = applyButton}
+end
+
+-- Helper function for Toggle Button sections
+local function createToggleSection(container, buttonText, buttonColor)
+	local toggleButton = Instance.new("TextButton")
+	toggleButton.Name = container.Name .. "ToggleButton"
+	toggleButton.Text = buttonText
+	toggleButton.Size = UDim2.new(1, 0, 0, 30)
+	toggleButton.Position = UDim2.new(0, 0, 0, 40)
+	toggleButton.BackgroundColor3 = buttonColor
+	toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+	toggleButton.Font = Enum.Font.SourceSansBold
+	toggleButton.TextSize = 16
+	toggleButton.ZIndex = 7
+	toggleButton.Parent = container
+
+	local buttonCorner = Instance.new("UICorner")
+	buttonCorner.CornerRadius = UDim.new(0, 4)
+	buttonCorner.Parent = toggleButton
+
+	return {toggleButton = toggleButton}
+end
+
+-- Set Speed Section
+local speedContainer, speedInputs = createCommandSection("Set Speed", 1, function(container)
+	return createTextBoxSection(container, "16", "Apply", Color3.fromRGB(0, 170, 255))
+end)
+
+-- Set Jump Power Section
+local jumpContainer, jumpInputs = createCommandSection("Set Jump Power", 2, function(container)
+	return createTextBoxSection(container, "50", "Apply", Color3.fromRGB(0, 170, 255))
+end)
+
+-- Set Health Section
+local healthContainer, healthInputs = createCommandSection("Set Health", 3, function(container)
+	return createTextBoxSection(container, "100", "Apply", Color3.fromRGB(0, 170, 255))
+end)
+
+-- Set Gravity Section
+local gravityContainer, gravityInputs = createCommandSection("Set Gravity", 4, function(container)
+	return createTextBoxSection(container, tostring(originalGravity), "Apply", Color3.fromRGB(0, 170, 255))
+end)
+
+-- Set WalkSpeed Multiplier Section
+local speedMultContainer, speedMultInputs = createCommandSection("Set Speed Multiplier", 5, function(container)
+	return createTextBoxSection(container, "1", "Apply", Color3.fromRGB(0, 170, 255))
+end)
+
+-- Teleport To Player Section
+local tpContainer, tpInputs = createCommandSection("Teleport To Player", 6, function(container)
+	return createTextBoxSection(container, "PlayerName", "Teleport", Color3.fromRGB(0, 170, 255))
+end)
+
+-- Teleport to Coordinates Section
+local tpCoordContainer, tpCoordInputs = createCommandSection("Teleport To Coordinates", 7, function(container)
+	local xBox = Instance.new("TextBox")
+	xBox.Name = "XCoordTextBox"
+	xBox.Size = UDim2.new(0.3, 0, 0, 30)
+	xBox.Position = UDim2.new(0, 0, 0, 40)
+	xBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+	xBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+	xBox.Text = "0"
+	xBox.Font = Enum.Font.SourceSans
+	xBox.TextSize = 16
+	xBox.ZIndex = 7
+	xBox.Parent = container
+
+	local xCorner = Instance.new("UICorner")
+	xCorner.CornerRadius = UDim.new(0, 4)
+	xCorner.Parent = xBox
+
+	local yBox = Instance.new("TextBox")
+	yBox.Name = "YCoordTextBox"
+	yBox.Size = UDim2.new(0.3, 0, 0, 30)
+	yBox.Position = UDim2.new(0.35, 0, 0, 40)
+	yBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+	yBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+	yBox.Text = "0"
+	yBox.Font = Enum.Font.SourceSans
+	yBox.TextSize = 16
+	yBox.ZIndex = 7
+	yBox.Parent = container
+
+	local yCorner = Instance.new("UICorner")
+	yCorner.CornerRadius = UDim.new(0, 4)
+	yCorner.Parent = yBox
+
+	local zBox = Instance.new("TextBox")
+	zBox.Name = "ZCoordTextBox"
+	zBox.Size = UDim2.new(0.3, 0, 0, 30)
+	zBox.Position = UDim2.new(0.7, 0, 0, 40)
+	zBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+	zBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+	zBox.Text = "0"
+	zBox.Font = Enum.Font.SourceSans
+	zBox.TextSize = 16
+	zBox.ZIndex = 7
+	zBox.Parent = container
+
+	local zCorner = Instance.new("UICorner")
+	zCorner.CornerRadius = UDim.new(0, 4)
+	zCorner.Parent = zBox
+
+	local applyButton = Instance.new("TextButton")
+	applyButton.Name = "ApplyCoordButton"
+	applyButton.Text = "Teleport"
+	applyButton.Size = UDim2.new(0.95, 0, 0, 30)
+	applyButton.Position = UDim2.new(0, 0, 0, 70)
+	applyButton.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+	applyButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+	applyButton.Font = Enum.Font.SourceSansBold
+	applyButton.TextSize = 16
+	applyButton.ZIndex = 7
+	applyButton.Parent = container
+
+	local buttonCorner = Instance.new("UICorner")
+	buttonCorner.CornerRadius = UDim.new(0, 4)
+	buttonCorner.Parent = applyButton
+
+	return {xBox = xBox, yBox = yBox, zBox = zBox, applyButton = applyButton}
+end)
+
+-- Set FOV Section
+local fovContainer, fovInputs = createCommandSection("Set Field of View", 8, function(container)
+	return createTextBoxSection(container, tostring(originalFOV), "Apply", Color3.fromRGB(0, 170, 255))
+end)
+
+-- Set Transparency Section
+local transContainer, transInputs = createCommandSection("Set Transparency", 9, function(container)
+	return createTextBoxSection(container, "0", "Apply", Color3.fromRGB(0, 170, 255))
+end)
+
+-- Set Time of Day Section
+local timeContainer, timeInputs = createCommandSection("Set Time of Day", 10, function(container)
+	return createTextBoxSection(container, "12", "Apply", Color3.fromRGB(0, 170, 255))
+end)
+
+-- Set Character Size Section
+local sizeContainer, sizeInputs = createCommandSection("Set Character Size", 11, function(container)
+	return createTextBoxSection(container, "1", "Apply", Color3.fromRGB(0, 170, 255))
+end)
+
+-- Set Max Slope Angle Section
+local slopeContainer, slopeInputs = createCommandSection("Set Max Slope Angle", 12, function(container)
+	return createTextBoxSection(container, tostring(originalSlopeAngle), "Apply", Color3.fromRGB(0, 170, 255))
+end)
+
+-- Toggle Fly Section
+local flyContainer, flyInputs = createCommandSection("Toggle Fly", 13, function(container)
+	return createToggleSection(container, "Enable Fly", Color3.fromRGB(0, 170, 255))
+end)
+
+-- Toggle Fast Fly Section
+local fastFlyContainer, fastFlyInputs = createCommandSection("Toggle Fast Fly", 14, function(container)
+	return createToggleSection(container, "Enable Fast Fly", Color3.fromRGB(0, 170, 255))
+end)
+
+-- Toggle God Mode Section (Troll)
+local godContainer, godInputs = createCommandSection("Toggle God Mode", 15, function(container)
+	return createToggleSection(container, "Enable God Mode", Color3.fromRGB(255, 85, 85))
+end)
+
+-- Toggle Super Jump Section (Troll)
+local superJumpContainer, superJumpInputs = createCommandSection("Toggle Super Jump", 16, function(container)
+	return createToggleSection(container, "Enable Super Jump", Color3.fromRGB(255, 85, 85))
+end)
+
+-- Toggle Noclip Section (Troll)
+local noclipContainer, noclipInputs = createCommandSection("Toggle Noclip", 17, function(container)
+	return createToggleSection(container, "Enable Noclip", Color3.fromRGB(255, 85, 85))
+end)
+
+-- Toggle Invisibility Section (Troll)
+local invisContainer, invisInputs = createCommandSection("Toggle Invisibility", 18, function(container)
+	return createToggleSection(container, "Enable Invisibility", Color3.fromRGB(255, 85, 85))
+end)
+
+-- Toggle Infinite Jump Section (Troll)
+local infJumpContainer, infJumpInputs = createCommandSection("Toggle Infinite Jump", 19, function(container)
+	return createToggleSection(container, "Enable Infinite Jump", Color3.fromRGB(255, 85, 85))
+end)
+
+-- Toggle Wall Climb Section (Troll)
+local wallClimbContainer, wallClimbInputs = createCommandSection("Toggle Wall Climb", 20, function(container)
+	return createToggleSection(container, "Enable Wall Climb", Color3.fromRGB(255, 85, 85))
+end)
+
+-- Toggle Ragdoll Section (Troll)
+local ragdollContainer, ragdollInputs = createCommandSection("Toggle Ragdoll", 21, function(container)
+	return createToggleSection(container, "Enable Ragdoll", Color3.fromRGB(255, 85, 85))
+end)
+
+-- Toggle Sprint Section (Troll)
+local sprintContainer, sprintInputs = createCommandSection("Toggle Sprint", 22, function(container)
+	return createToggleSection(container, "Enable Sprint (LShift)", Color3.fromRGB(255, 85, 85))
+end)
+
+-- Toggle ESP Section (Troll)
+local espContainer, espInputs = createCommandSection("Toggle ESP", 23, function(container)
+	return createToggleSection(container, "Enable ESP", Color3.fromRGB(255, 85, 85))
+end)
+
+-- Toggle Freecam Section (Troll)
+local freecamContainer, freecamInputs = createCommandSection("Toggle Freecam", 24, function(container)
+	return createToggleSection(container, "Enable Freecam", Color3.fromRGB(255, 85, 85))
+end)
+
+-- Toggle Auto-Jump Section (Troll)
+local autoJumpContainer, autoJumpInputs = createCommandSection("Toggle Auto-Jump", 25, function(container)
+	return createToggleSection(container, "Enable Auto-Jump", Color3.fromRGB(255, 85, 85))
+end)
+
+-- Toggle Anti-Gravity Section (Troll)
+local antiGravContainer, antiGravInputs = createCommandSection("Toggle Anti-Gravity", 26, function(container)
+	return createToggleSection(container, "Enable Anti-Gravity", Color3.fromRGB(255, 85, 85))
+end)
+
+-- Toggle Speed Boost Section (Troll)
+local speedBoostContainer, speedBoostInputs = createCommandSection("Toggle Speed Boost", 27, function(container)
+	return createToggleSection(container, "Enable Speed Boost", Color3.fromRGB(255, 85, 85))
+end)
+
+-- Update CanvasSize
+listLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	scrollingFrame.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y + 20)
+end)
+
+-- Toggle panel with tween
+toggleButton.MouseButton1Click:Connect(function()
+	isOpen = not isOpen
+	local goal = {Position = isOpen and openPos or closedPos}
+	TweenService:Create(frame, tweenInfo, goal):Play()
+end)
+
+-- Set Speed
+speedInputs.applyButton.MouseButton1Click:Connect(function()
+	local speed = tonumber(speedInputs.textBox.Text)
+	if speed and speed > 0 then
+		humanoid.WalkSpeed = speed
+		print("Speed set to: " .. speed)
+	else
+		print("Invalid speed entered!")
+	end
+end)
+
+-- Set Jump Power
+jumpInputs.applyButton.MouseButton1Click:Connect(function()
+	local jumpPower = tonumber(jumpInputs.textBox.Text)
+	if jumpPower and jumpPower > 0 then
+		humanoid.JumpPower = jumpPower
+		print("Jump Power set to: " .. jumpPower)
+	else
+		print("Invalid jump power entered!")
+	end
+end)
+
+-- Set Health
+healthInputs.applyButton.MouseButton1Click:Connect(function()
+	local health = tonumber(healthInputs.textBox.Text)
+	if health and health > 0 then
+		humanoid.MaxHealth = health
+		humanoid.Health = health
+		print("Health set to: " .. health)
+	else
+		print("Invalid health entered!")
+	end
+end)
+
+-- Set Gravity
+gravityInputs.applyButton.MouseButton1Click:Connect(function()
+	local gravity = tonumber(gravityInputs.textBox.Text)
+	if gravity and gravity >= 0 then
+		Workspace.Gravity = gravity
+		print("Gravity set to: " .. gravity)
+	else
+		print("Invalid gravity entered!")
+	end
+end)
+
+-- Set WalkSpeed Multiplier
+speedMultInputs.applyButton.MouseButton1Click:Connect(function()
+	local multiplier = tonumber(speedMultInputs.textBox.Text)
+	if multiplier and multiplier > 0 then
+		humanoid.WalkSpeed = humanoid.WalkSpeed * multiplier
+		print("WalkSpeed multiplied by: " .. multiplier)
+	else
+		print("Invalid multiplier entered!")
+	end
+end)
+
+-- Teleport to Player
+tpInputs.applyButton.MouseButton1Click:Connect(function()
+	local targetName = tpInputs.textBox.Text
+	local targetPlayer = Players:FindFirstChild(targetName)
+	if targetPlayer and targetPlayer.Character then
+		local targetPos = targetPlayer.Character.HumanoidRootPart.Position
+		character.HumanoidRootPart.CFrame = CFrame.new(targetPos + Vector3.new(0, 5, 0))
+		print("Teleported to " .. targetName)
+	else
+		print("Player not found!")
+	end
+end)
+
+-- Teleport to Coordinates
+tpCoordInputs.applyButton.MouseButton1Click:Connect(function()
+	local x = tonumber(tpCoordInputs.xBox.Text)
+	local y = tonumber(tpCoordInputs.yBox.Text)
+	local z = tonumber(tpCoordInputs.zBox.Text)
+	if x and y and z then
+		character.HumanoidRootPart.CFrame = CFrame.new(x, y, z)
+		print("Teleported to coordinates: (" .. x .. ", " .. y .. ", " .. z .. ")")
+	else
+		print("Invalid coordinates entered!")
+	end
+end)
+
+-- Set FOV
+fovInputs.applyButton.MouseButton1Click:Connect(function()
+	local fov = tonumber(fovInputs.textBox.Text)
+	if fov and fov > 0 and fov <= 120 then
+		camera.FieldOfView = fov
+		print("Field of View set to: " .. fov)
+	else
+		print("Invalid FOV entered! Must be between 0 and 120.")
+	end
+end)
+
+-- Set Transparency
+transInputs.applyButton.MouseButton1Click:Connect(function()
+	local trans = tonumber(transInputs.textBox.Text)
+	if trans and trans >= 0 and trans <= 1 then
+		for _, part in ipairs(character:GetDescendants()) do
+			if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+				originalTransparencies[part] = originalTransparencies[part] or part.Transparency
+				part.Transparency = trans
+			elseif part:IsA("Decal") or part:IsA("Texture") then
+				originalTransparencies[part] = originalTransparencies[part] or part.Transparency
+				part.Transparency = trans
+			end
+		end
+		print("Transparency set to: " .. trans)
+	else
+		print("Invalid transparency entered! Must be between 0 and 1.")
+	end
+end)
+
+-- Set Time of Day
+timeInputs.applyButton.MouseButton1Click:Connect(function()
+	local time = tonumber(timeInputs.textBox.Text)
+	if time and time >= 0 and time <= 24 then
+		Lighting.ClockTime = time
+		print("Time of day set to: " .. time)
+	else
+		print("Invalid time entered! Must be between 0 and 24.")
+	end
+end)
+
+-- Set Character Size (FIXED: use ScaleTo instead of manual part resizing)
+sizeInputs.applyButton.MouseButton1Click:Connect(function()
+	local scale = tonumber(sizeInputs.textBox.Text)
+	if scale and scale > 0 then
+		humanoid:ScaleTo(scale)
+		print("Character size set to: " .. scale)
+	else
+		print("Invalid size entered!")
+	end
+end)
+
+-- Set Max Slope Angle
+slopeInputs.applyButton.MouseButton1Click:Connect(function()
+	local angle = tonumber(slopeInputs.textBox.Text)
+	if angle and angle >= 0 and angle <= 89 then
+		humanoid.MaxSlopeAngle = angle
+		print("Max Slope Angle set to: " .. angle)
+	else
+		print("Invalid angle entered! Must be between 0 and 89.")
+	end
+end)
+
+-- Toggle Fly
+flyInputs.toggleButton.MouseButton1Click:Connect(function()
+	flying = not flying
+	if flying then
+		flyInputs.toggleButton.Text = "Disable Fly"
+		humanoid.PlatformStand = true
+		bodyVelocity = Instance.new("BodyVelocity")
+		bodyVelocity.Velocity = Vector3.new(0, 0, 0)
+		bodyVelocity.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+		bodyVelocity.Parent = rootPart
+		bodyGyro = Instance.new("BodyGyro")
+		bodyGyro.CFrame = rootPart.CFrame
+		bodyGyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+		bodyGyro.P = 20000
+		bodyGyro.Parent = rootPart
+		print("Fly enabled")
+	else
+		flyInputs.toggleButton.Text = "Enable Fly"
+		humanoid.PlatformStand = false
+		if bodyVelocity then bodyVelocity:Destroy() end
+		if bodyGyro then bodyGyro:Destroy() end
+		print("Fly disabled")
+	end
+end)
+
+-- Toggle Fast Fly
+fastFlyInputs.toggleButton.MouseButton1Click:Connect(function()
+	if flySpeed == 50 then
+		flySpeed = 100
+		fastFlyInputs.toggleButton.Text = "Disable Fast Fly"
+		print("Fast Fly enabled")
+	else
+		flySpeed = 50
+		fastFlyInputs.toggleButton.Text = "Enable Fast Fly"
+		print("Fast Fly disabled")
+	end
+end)
+
+-- Toggle God Mode
+godInputs.toggleButton.MouseButton1Click:Connect(function()
+	godMode = not godMode
+	if godMode then
+		godInputs.toggleButton.Text = "Disable God Mode"
+		humanoid.MaxHealth = math.huge
+		humanoid.Health = math.huge
+		print("God Mode enabled")
+	else
+		godInputs.toggleButton.Text = "Enable God Mode"
+		humanoid.MaxHealth = 100
+		humanoid.Health = 100
+		print("God Mode disabled")
+	end
+end)
+
+-- Toggle Super Jump
+superJumpInputs.toggleButton.MouseButton1Click:Connect(function()
+	superJump = not superJump
+	if superJump then
+		superJumpInputs.toggleButton.Text = "Disable Super Jump"
+		humanoid.JumpPower = 150
+		print("Super Jump enabled")
+	else
+		superJumpInputs.toggleButton.Text = "Enable Super Jump"
+		humanoid.JumpPower = 50
+		print("Super Jump disabled")
+	end
+end)
+
+-- Toggle Noclip
+noclipInputs.toggleButton.MouseButton1Click:Connect(function()
+	noclipping = not noclipping
+	if noclipping then
+		noclipInputs.toggleButton.Text = "Disable Noclip"
+		print("Noclip enabled")
+	else
+		noclipInputs.toggleButton.Text = "Enable Noclip"
+		print("Noclip disabled")
+	end
+end)
+
+-- Toggle Invisibility
+invisInputs.toggleButton.MouseButton1Click:Connect(function()
+	invisible = not invisible
+	if invisible then
+		invisInputs.toggleButton.Text = "Disable Invisibility"
+		originalTransparencies = {}
+		for _, part in ipairs(character:GetDescendants()) do
+			if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+				originalTransparencies[part] = part.Transparency
+				part.Transparency = 1
+			elseif part:IsA("Decal") or part:IsA("Texture") then
+				originalTransparencies[part] = part.Transparency
+				part.Transparency = 1
+			end
+		end
+		print("Invisibility enabled")
+	else
+		invisInputs.toggleButton.Text = "Enable Invisibility"
+		for part, trans in pairs(originalTransparencies) do
+			if part and part.Parent then
+				part.Transparency = trans
+			end
+		end
+		originalTransparencies = {}
+		print("Invisibility disabled")
+	end
+end)
+
+-- Toggle Infinite Jump
+infJumpInputs.toggleButton.MouseButton1Click:Connect(function()
+	infiniteJump = not infiniteJump
+	if infiniteJump then
+		infJumpInputs.toggleButton.Text = "Disable Infinite Jump"
+		print("Infinite Jump enabled")
+	else
+		infJumpInputs.toggleButton.Text = "Enable Infinite Jump"
+		print("Infinite Jump disabled")
+	end
+end)
+
+-- Toggle Wall Climb
+wallClimbInputs.toggleButton.MouseButton1Click:Connect(function()
+	wallClimb = not wallClimb
+	if wallClimb then
+		wallClimbInputs.toggleButton.Text = "Disable Wall Climb"
+		humanoid.MaxSlopeAngle = 89
+		print("Wall Climb enabled")
+	else
+		wallClimbInputs.toggleButton.Text = "Enable Wall Climb"
+		humanoid.MaxSlopeAngle = originalSlopeAngle
+		print("Wall Climb disabled")
+	end
+end)
+
+-- Toggle Ragdoll
+ragdollInputs.toggleButton.MouseButton1Click:Connect(function()
+	ragdoll = not ragdoll
+	if ragdoll then
+		ragdollInputs.toggleButton.Text = "Disable Ragdoll"
+		humanoid:ChangeState(Enum.HumanoidStateType.Ragdoll)
+		print("Ragdoll enabled")
+	else
+		ragdollInputs.toggleButton.Text = "Enable Ragdoll"
+		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		print("Ragdoll disabled")
+	end
+end)
+
+-- Toggle Sprint
+sprintInputs.toggleButton.MouseButton1Click:Connect(function()
+	sprinting = not sprinting
+	if sprinting then
+		sprintInputs.toggleButton.Text = "Disable Sprint (LShift)"
+		print("Sprint enabled (Hold LShift)")
+	else
+		sprintInputs.toggleButton.Text = "Enable Sprint (LShift)"
+		humanoid.WalkSpeed = humanoid.WalkSpeed / 2
+		print("Sprint disabled")
+	end
+end)
+
+-- Toggle ESP
+espInputs.toggleButton.MouseButton1Click:Connect(function()
+	espEnabled = not espEnabled
+	if espEnabled then
+		espInputs.toggleButton.Text = "Disable ESP"
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= player and p.Character then
+				local highlight = Instance.new("Highlight")
+				highlight.Name = "ESPHighlight"
+				highlight.FillColor = Color3.fromRGB(255, 0, 0)
+				highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+				highlight.Parent = p.Character
+				espConnections[p] = highlight
+			end
+		end
+		Players.PlayerAdded:Connect(function(p)
+			p.CharacterAdded:Connect(function(char)
+				if espEnabled then
+					local highlight = Instance.new("Highlight")
+					highlight.Name = "ESPHighlight"
+					highlight.FillColor = Color3.fromRGB(255, 0, 0)
+					highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+					highlight.Parent = char
+					espConnections[p] = highlight
+				end
+			end)
+		end)
+		print("ESP enabled")
+	else
+		espInputs.toggleButton.Text = "Enable ESP"
+		for _, p in ipairs(Players:GetPlayers()) do
+			if espConnections[p] then
+				espConnections[p]:Destroy()
+				espConnections[p] = nil
+			end
+		end
+		print("ESP disabled")
+	end
+end)
+
+-- Toggle Freecam
+freecamInputs.toggleButton.MouseButton1Click:Connect(function()
+	freecam = not freecam
+	if freecam then
+		freecamInputs.toggleButton.Text = "Disable Freecam"
+		camera.CameraType = Enum.CameraType.Scriptable
+		humanoid.WalkSpeed = 0
+		print("Freecam enabled")
+	else
+		freecamInputs.toggleButton.Text = "Enable Freecam"
+		camera.CameraType = Enum.CameraType.Custom
+		humanoid.WalkSpeed = 16
+		print("Freecam disabled")
+	end
+end)
+
+-- Toggle Auto-Jump
+autoJumpInputs.toggleButton.MouseButton1Click:Connect(function()
+	autoJump = not autoJump
+	if autoJump then
+		autoJumpInputs.toggleButton.Text = "Disable Auto-Jump"
+		print("Auto-Jump enabled")
+	else
+		autoJumpInputs.toggleButton.Text = "Enable Auto-Jump"
+		print("Auto-Jump disabled")
+	end
+end)
+
+-- Toggle Anti-Gravity
+antiGravInputs.toggleButton.MouseButton1Click:Connect(function()
+	antiGravity = not antiGravity
+	if antiGravity then
+		antiGravInputs.toggleButton.Text = "Disable Anti-Gravity"
+		local bodyForce = Instance.new("BodyForce")
+		bodyForce.Name = "AntiGravityForce"
+		bodyForce.Force = Vector3.new(0, Workspace.Gravity * rootPart:GetMass(), 0)
+		bodyForce.Parent = rootPart
+		print("Anti-Gravity enabled")
+	else
+		antiGravInputs.toggleButton.Text = "Enable Anti-Gravity"
+		local bodyForce = rootPart:FindFirstChild("AntiGravityForce")
+		if bodyForce then bodyForce:Destroy() end
+		print("Anti-Gravity disabled")
+	end
+end)
+
+-- Toggle Speed Boost
+speedBoostInputs.toggleButton.MouseButton1Click:Connect(function()
+	if speedBoostCooldown then
+		print("Speed Boost on cooldown!")
+		return
+	end
+	speedBoost = not speedBoost
+	if speedBoost then
+		speedBoostInputs.toggleButton.Text = "Disable Speed Boost"
+		local originalSpeed = humanoid.WalkSpeed
+		humanoid.WalkSpeed = humanoid.WalkSpeed * 3
+		speedBoostCooldown = true
+		print("Speed Boost enabled")
+		task.spawn(function()
+			task.wait(5)
+			humanoid.WalkSpeed = originalSpeed
+			speedBoost = false
+			speedBoostInputs.toggleButton.Text = "Enable Speed Boost"
+			task.wait(10)
+			speedBoostCooldown = false
+			print("Speed Boost ready")
+		end)
+	else
+		speedBoostInputs.toggleButton.Text = "Enable Speed Boost"
+		humanoid.WalkSpeed = humanoid.WalkSpeed / 3
+		print("Speed Boost disabled")
+	end
+end)
+
+-- Handle fly movement
+local function updateFly()
+	if not flying then return end
+	local camera = Workspace.CurrentCamera
+	local moveDirection = Vector3.new(0, 0, 0)
+	if keys.W then moveDirection = moveDirection + camera.CFrame.LookVector end
+	if keys.S then moveDirection = moveDirection - camera.CFrame.LookVector end
+	if keys.A then moveDirection = moveDirection - camera.CFrame.RightVector end
+	if keys.D then moveDirection = moveDirection + camera.CFrame.RightVector end
+	if keys.Space then moveDirection = moveDirection + Vector3.new(0, 1, 0) end
+	if keys.Shift then moveDirection = moveDirection - Vector3.new(0, 1, 0) end
+	if moveDirection.Magnitude > 0 then
+		moveDirection = moveDirection.Unit
+	end
+	bodyVelocity.Velocity = moveDirection * flySpeed
+	bodyGyro.CFrame = camera.CFrame
+end
+
+-- Handle freecam movement
+local function updateFreecam()
+	if not freecam then return end
+	local camera = Workspace.CurrentCamera
+	local moveDirection = Vector3.new(0, 0, 0)
+	if keys.W then moveDirection = moveDirection + camera.CFrame.LookVector end
+	if keys.S then moveDirection = moveDirection - camera.CFrame.LookVector end
+	if keys.A then moveDirection = moveDirection - camera.CFrame.RightVector end
+	if keys.D then moveDirection = moveDirection + camera.CFrame.RightVector end
+	if keys.Space then moveDirection = moveDirection + Vector3.new(0, 1, 0) end
+	if keys.Shift then moveDirection = moveDirection - Vector3.new(0, 1, 0) end
+	if moveDirection.Magnitude > 0 then
+		moveDirection = moveDirection.Unit
+		camera.CFrame = camera.CFrame + (moveDirection * 0.5)
+	end
+end
+
+-- Input began
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then return end
+	if input.KeyCode == Enum.KeyCode.W then keys.W = true
+	elseif input.KeyCode == Enum.KeyCode.A then keys.A = true
+	elseif input.KeyCode == Enum.KeyCode.S then keys.S = true
+	elseif input.KeyCode == Enum.KeyCode.D then keys.D = true
+	elseif input.KeyCode == Enum.KeyCode.Space then
+		keys.Space = true
+		if infiniteJump and not flying then
+			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	elseif input.KeyCode == Enum.KeyCode.LeftShift then
+		keys.Shift = true
+		if sprinting then
+			humanoid.WalkSpeed = humanoid.WalkSpeed * 2
+		end
+	end
+	updateFly()
+	updateFreecam()
+end)
+
+-- Input ended
+UserInputService.InputEnded:Connect(function(input, processed)
+	if processed then return end
+	if input.KeyCode == Enum.KeyCode.W then keys.W = false
+	elseif input.KeyCode == Enum.KeyCode.A then keys.A = false
+	elseif input.KeyCode == Enum.KeyCode.S then keys.S = false
+	elseif input.KeyCode == Enum.KeyCode.D then keys.D = false
+	elseif input.KeyCode == Enum.KeyCode.Space then keys.Space = false
+	elseif input.KeyCode == Enum.KeyCode.LeftShift then
+		keys.Shift = false
+		if sprinting then
+			humanoid.WalkSpeed = humanoid.WalkSpeed / 2
+		end
+	end
+	updateFly()
+	updateFreecam()
+end)
+
